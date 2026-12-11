@@ -25,6 +25,7 @@ data class Settings(
     val quickShare: Boolean = false,
     val saveToPhone: Boolean = false,
     val deleteAfterCopy: Boolean = true,
+    val checkUpdates: Boolean = true,
 ) {
     val configured: Boolean get() = baseUrl.isNotBlank()
 }
@@ -59,6 +60,7 @@ object Store {
             quickShare = prefs.getBoolean("quickShare", d.quickShare),
             saveToPhone = prefs.getBoolean("saveToPhone", d.saveToPhone),
             deleteAfterCopy = prefs.getBoolean("deleteAfterCopy", d.deleteAfterCopy),
+            checkUpdates = prefs.getBoolean("checkUpdates", d.checkUpdates),
         )
     }
 
@@ -79,6 +81,7 @@ object Store {
             .putBoolean("quickShare", s.quickShare)
             .putBoolean("saveToPhone", s.saveToPhone)
             .putBoolean("deleteAfterCopy", s.deleteAfterCopy)
+            .putBoolean("checkUpdates", s.checkUpdates)
             .apply()
         settings.value = s
     }

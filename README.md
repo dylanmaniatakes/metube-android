@@ -28,6 +28,9 @@ list one tap away. This does.
   browsing and yt-dlp overrides. Back button navigates inside the page.
 - **Settings** — server URL, optional basic auth, default type/format/quality, per-type
   subfolders, name prefix, "skip the share sheet", save-to-phone defaults.
+- **Update check** — asks GitHub for the latest release on launch (toggleable) and shows a
+  banner plus the release notes in Settings. Nothing is downloaded silently; the button opens
+  the APK or the release page.
 
 ## Server side
 
@@ -66,6 +69,17 @@ gradle :app:testDebugUnitTest :app:assembleRelease
 Tests: `ShareParserTest` (URL extraction out of share text, `/add` payload shape,
 `/history` parsing) and `SmokeTest` (Robolectric renders Add, the options form and
 Settings, so a composition crash fails the build instead of the phone).
+
+Fork releases are published on GitHub, and the app looks there for updates:
+
+```
+applicationId = "io.github.dylanmaniatakes.metubeandroid"
+Updates.REPO  = "dylanmaniatakes/metube-android"
+```
+
+`applicationId` cannot contain a hyphen, hence `metubeandroid`; the launcher label is still
+just "MeTube". Publishing under a different repo means changing `Updates.REPO` and cutting a
+release whose `tag_name` is higher than the installed `versionName`.
 
 ## Notes
 

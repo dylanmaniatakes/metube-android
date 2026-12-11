@@ -95,6 +95,13 @@ fun requestNotificationPermission(activity: android.app.Activity) {
     }
 }
 
+fun openUrl(context: android.content.Context, url: String) {
+    if (url.isBlank()) return
+    runCatching {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    }
+}
+
 // ------------------------------------------------------------ option form ----
 
 class OptionsState(settings: Settings) {

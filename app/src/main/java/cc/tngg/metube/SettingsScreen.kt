@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -36,7 +40,11 @@ fun SettingsScreen(notify: (String) -> Unit) {
     var s by remember { mutableStateOf(Store.settings.value) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updateFound by remember { mutableStateOf<Release?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -183,8 +191,92 @@ fun SettingsScreen(notify: (String) -> Unit) {
             )
         }
 
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        Text("Updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "MeTube Mobile 1.0.0",
+            "Version ${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        ToggleRow(
+            title = "Check on launch",
+            desc = "Looks for a newer release on GitHub when the app opens.",
+            checked = s.checkUpdates,
+            onChange = {
+                s = s.copy(checkUpdates = it)
+                Store.save(s)
+            },
+        )
+
+        OutlinedButton(
+            onClick = {
+                checking = true
+                updateStatus = null
+                updateFound = null
+                scope.launch {
+                    Updates.check(BuildConfig.VERSION_NAME).fold(
+                        onSuccess = { release ->
+                            updateFound = release
+                            Updates.available.value = release
+                            updateStatus = if (release == null) {
+                                "You're on the latest version."
+                            } else null
+                        },
+                        onFailure = { updateStatus = "Couldn't check: ${it.message}" },
+                    )
+                    checking = false
+                }
+            },
+            enabled = !checking,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (checking) "Checking…" else "Check for updates now")
+        }
+
+        updateStatus?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        updateFound?.let { release ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "${release.tag} is available",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    release.notes
+                        .lines()
+                        .filter { it.isNotBlank() }
+                        .take(6)
+                        .forEach {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { openUrl(context, release.apkUrl ?: release.pageUrl) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Download") }
+                        OutlinedButton(
+                            onClick = { openUrl(context, release.pageUrl) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Release page") }
+                    }
+                }
+            }
+        }
+
+        Text(
+            "MeTube Android ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp),

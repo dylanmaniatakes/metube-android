@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,6 +50,13 @@ private fun AppRoot() {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val notify: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+
+    LaunchedEffect(Unit) {
+        if (Store.settings.value.checkUpdates) {
+            Updates.check(BuildConfig.VERSION_NAME)
+                .onSuccess { Updates.available.value = it }
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

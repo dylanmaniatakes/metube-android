@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DownloadsScreen(notify: (String) -> Unit) {
     val settings by Store.settings.collectAsState()
+    val update by Updates.available.collectAsState()
     var hist by remember { mutableStateOf(History.EMPTY) }
     var error by remember { mutableStateOf<String?>(null) }
     var loadedOnce by remember { mutableStateOf(false) }
@@ -136,6 +137,42 @@ fun DownloadsScreen(notify: (String) -> Unit) {
                                 "Check the server URL in Settings. If you are away from home, the VPN has to be connected.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            update?.let { release ->
+                item(key = "update") {
+                    Surface(
+                        onClick = { openUrl(context, release.pageUrl) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Update ${release.tag} available",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    "Tap to see what changed",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Icon(
+                                painterResource(R.drawable.ic_open_in_new),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                     }
