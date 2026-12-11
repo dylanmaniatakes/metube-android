@@ -7,6 +7,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
 /**
@@ -15,9 +16,8 @@ import java.util.concurrent.TimeUnit
  * Endpoints used:
  *   GET  /history   -> {"done":[...], "queue":[...], "pending":[...]}
  *   POST /add       -> {"url","download_type","quality","format",...}
- *   POST /delete    -> {"ids":[...]}
- *   POST /cancel-add-> {"ids":[...]}
- *   GET  /version   -> {"version":"2026.11.14","yt-dlp":"..."}
+ *   POST /delete    -> {"ids":[...],"where":"queue"|"done","delete_files":bool}
+ *   GET  /version   -> {"version":"...","yt-dlp":"..."}
  *   GET  /download/<filename> serves finished files.
  */
 object Api {
@@ -26,17 +26,24 @@ object Api {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    /** File transfers can run to hundreds of megabytes, so no read timeout. */
+    private val streamClient = client.newBuilder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
     fun baseUrl(s: Settings): String {
         var b = s.baseUrl.trim()
-        if (b.isEmpty()) return "https://metube.tngg.cc"
+        if (b.isEmpty()) return ""
         if (!b.startsWith("http://") && !b.startsWith("https://")) b = "https://$b"
         return b.trimEnd('/')
     }
 
     private fun builder(s: Settings, path: String): Request.Builder {
-        val b = Request.Builder().url(baseUrl(s) + path)
+        val base = baseUrl(s)
+        check(base.isNotEmpty()) { "No MeTube server configured" }
+        val b = Request.Builder().url(base + path)
         if (s.username.isNotBlank()) {
             b.header("Authorization", Credentials.basic(s.username, s.password))
         }
@@ -84,8 +91,15 @@ object Api {
         return """{"ids":[$arr],"where":"$where","delete_files":$deleteFiles}"""
     }
 
-    fun fileUrl(s: Settings, filename: String): String {
+    fun filePath(filename: String): String {
         val encoded = filename.split("/").joinToString("/") { android.net.Uri.encode(it) }
-        return baseUrl(s) + "/download/" + encoded
+        return "/download/" + encoded
+    }
+
+    fun fileUrl(s: Settings, filename: String): String = baseUrl(s) + filePath(filename)
+
+    /** Caller must close the response. Streaming client, no read timeout. */
+    suspend fun openDownload(s: Settings, filename: String): Response = withContext(Dispatchers.IO) {
+        streamClient.newCall(builder(s, filePath(filename)).get().build()).execute()
     }
 }

@@ -8,19 +8,26 @@ list one tap away. This does.
 
 ## What it does
 
+- **First-run setup** — nothing is preconfigured. The app opens on a setup screen and asks
+  for the address of *your* MeTube (plus optional basic-auth credentials) before anything else.
 - **Share target** — "Share → MeTube" from YouTube, YouTube Music, a browser, anywhere
   that shares `text/plain`. The link is pulled out of the share text, options are shown,
   one tap sends it.
-- **Music first** — defaults to audio/FLAC with cover art (configurable). Video is one
-  chip away.
+- **Music first** — defaults to audio with cover art. Video is one chip away.
+- **Separate folders** — music and video each have their own default subfolder on the server,
+  so tracks can land in `/Music` while video stays at the root (or in `/Videos`).
+- **Save to phone** — optionally copy the finished file onto the device: the app adds the job,
+  waits for the server to finish, streams the file into the phone's media library (Music/ or
+  Movies/ under `MeTube/`), verifies the byte count against what the server sent, and only then
+  — if asked — deletes the copy on the server. An unverified transfer never deletes anything.
 - **Downloads tab** — live queue with percent, speed and ETA (polling `/history`,
   1.5 s while something is running), finished library with size and age, tap-through to
-  copy the source link or download the file, delete with confirmation.
+  copy the source link, download the file, or pull an old item to the phone.
 - **Add tab** — paste or type a URL, same options form.
 - **Web UI tab** — the real MeTube UI in a WebView for subscriptions, cookies, folder
   browsing and yt-dlp overrides. Back button navigates inside the page.
-- **Settings** — server URL, optional HTTP basic auth, default type/format/quality,
-  default subfolder, name prefix, "skip the share sheet" for one-tap downloads.
+- **Settings** — server URL, optional basic auth, default type/format/quality, per-type
+  subfolders, name prefix, "skip the share sheet", save-to-phone defaults.
 
 ## Server side
 
@@ -62,7 +69,11 @@ Settings, so a composition crash fails the build instead of the phone).
 
 ## Notes
 
-- `minSdk 26`, `targetSdk 35`, Compose Material3, dark only.
+- `minSdk 29` (MediaStore `RELATIVE_PATH` / `IS_PENDING` are what make the phone copy safe),
+  `targetSdk 35`, Compose Material3, dark only.
 - Cleartext HTTP is allowed so a plain `http://192.168.x.x:8081` server works.
 - Basic auth only kicks in when a username is set.
-- The app is LAN/VPN-only by default (`https://metube.tngg.cc` goes through nginx-proxy-manager).
+- "Save to phone" runs in a foreground service with a progress notification; it needs the
+  POST_NOTIFICATIONS runtime grant on Android 13+ to show progress.
+- Pulled files land in the public media library (`Music/MeTube`, `Movies/MeTube`,
+  `Download/MeTube`), so they show up in normal music/video apps.

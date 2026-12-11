@@ -55,7 +55,7 @@ fun SettingsScreen(notify: (String) -> Unit) {
             value = s.baseUrl,
             onValueChange = { s = s.copy(baseUrl = it) },
             label = { Text("Server URL") },
-            placeholder = { Text("https://metube.tngg.cc") },
+            placeholder = { Text("https://metube.example.com") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
@@ -103,9 +103,19 @@ fun SettingsScreen(notify: (String) -> Unit) {
         ChipRow(VIDEO_FORMATS, s.videoFormat) { s = s.copy(videoFormat = it) }
 
         OutlinedTextField(
-            value = s.folder,
-            onValueChange = { s = s.copy(folder = it) },
-            label = { Text("Default subfolder (blank = root)") },
+            value = s.audioFolder,
+            onValueChange = { s = s.copy(audioFolder = it) },
+            label = { Text("Music subfolder (blank = server root)") },
+            placeholder = { Text("Music") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = s.videoFolder,
+            onValueChange = { s = s.copy(videoFolder = it) },
+            label = { Text("Video subfolder (blank = server root)") },
+            placeholder = { Text("Videos") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -121,6 +131,18 @@ fun SettingsScreen(notify: (String) -> Unit) {
             desc = "Sharing a link downloads it straight away with the defaults above.",
             checked = s.quickShare,
             onChange = { s = s.copy(quickShare = it) },
+        )
+        ToggleRow(
+            title = "Save to phone by default",
+            desc = "Pre-selects copying the finished file onto this device.",
+            checked = s.saveToPhone,
+            onChange = { s = s.copy(saveToPhone = it) },
+        )
+        ToggleRow(
+            title = "Delete from server after copying",
+            desc = "Only once the copy on the phone is verified against the server's byte count.",
+            checked = s.deleteAfterCopy,
+            onChange = { s = s.copy(deleteAfterCopy = it) },
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

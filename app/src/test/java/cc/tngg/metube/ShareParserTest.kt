@@ -37,7 +37,7 @@ class ShareParserTest {
 
     @Test
     fun bodyCarriesRequiredMeTubeFields() {
-        val st = OptionsState(Settings())
+        val st = OptionsState(Settings(audioFormat = "flac"))
         val audio = st.body("https://youtu.be/x", autoStart = true)
         assertEquals(true, audio.contains("\"download_type\":\"audio\""))
         assertEquals(true, audio.contains("\"quality\":\"best\""))
@@ -48,6 +48,24 @@ class ShareParserTest {
         val video = st.body("https://youtu.be/x", autoStart = false)
         assertEquals(true, video.contains("\"quality\":\"1080\""))
         assertEquals(true, video.contains("\"auto_start\":false"))
+    }
+
+    @Test
+    fun foldersAreKeptPerType() {
+        val st = OptionsState(Settings(audioFolder = "Music", videoFolder = "Videos"))
+        assertEquals("Music", st.folder)
+
+        st.type = "video"
+        assertEquals("Videos", st.folder)
+        st.setFolder("Films")
+        assertEquals("Films", st.videoFolder)
+        assertEquals(true, st.body("https://youtu.be/x", true).contains("\"folder\":\"Films\""))
+
+        st.type = "audio"
+        assertEquals("Music", st.folder)
+        st.setFolder("Albums")
+        assertEquals(true, st.body("https://youtu.be/x", true).contains("\"folder\":\"Albums\""))
+        assertEquals("Films", st.videoFolder)
     }
 
     @Test

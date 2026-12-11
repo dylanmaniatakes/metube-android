@@ -85,6 +85,16 @@ fun ago(timestamp: Long): String {
     }
 }
 
+/** Android 13+ hides foreground-service notifications without a runtime grant. */
+fun requestNotificationPermission(activity: android.app.Activity) {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    val granted = activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (!granted) {
+        activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+    }
+}
+
 // ------------------------------------------------------------ option form ----
 
 class OptionsState(settings: Settings) {
@@ -93,8 +103,19 @@ class OptionsState(settings: Settings) {
     var audioTags by mutableStateOf(settings.audioTags)
     var videoQuality by mutableStateOf(settings.videoQuality)
     var videoFormat by mutableStateOf(settings.videoFormat)
-    var folder by mutableStateOf(settings.folder)
+    var audioFolder by mutableStateOf(settings.audioFolder)
+    var videoFolder by mutableStateOf(settings.videoFolder)
     var prefix by mutableStateOf(settings.namePrefix)
+    var saveToPhone by mutableStateOf(settings.saveToPhone)
+    var deleteAfterCopy by mutableStateOf(settings.deleteAfterCopy)
+
+    /** Set independently per type, so music can land in /Music and video elsewhere. */
+    val folder: String
+        get() = if (type == "audio") audioFolder else videoFolder
+
+    fun setFolder(value: String) {
+        if (type == "audio") audioFolder = value else videoFolder = value
+    }
 
     /** Body for POST /add. MeTube requires url + download_type + quality. */
     fun body(url: String, autoStart: Boolean): String {
@@ -168,8 +189,13 @@ fun OptionsForm(st: OptionsState, compact: Boolean = false) {
             }
             OutlinedTextField(
                 value = st.folder,
-                onValueChange = { st.folder = it },
-                label = { Text("Subfolder (blank = root)") },
+                onValueChange = { st.setFolder(it) },
+                label = {
+                    Text(
+                        if (st.type == "audio") "Music subfolder (blank = server root)"
+                        else "Video subfolder (blank = server root)"
+                    )
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -21,9 +21,10 @@ class SmokeTest {
     fun addScreenRenders() {
         compose.setContent { MeTubeTheme { AddScreen {} } }
         compose.onNodeWithText("Add a link").assertIsDisplayed()
-        compose.onNodeWithText("Send to MeTube").assertIsDisplayed()
-        compose.onNodeWithText("Music").assertIsDisplayed()
-        compose.onNodeWithText("FLAC").assertIsDisplayed()
+        compose.onNodeWithText("Send to MeTube").assertExists()
+        compose.onNodeWithText("Music").assertExists()
+        compose.onNodeWithText("FLAC").assertExists()
+        compose.onNodeWithText("Save to phone").assertExists()
     }
 
     @Test
@@ -40,6 +41,17 @@ class SmokeTest {
     fun settingsScreenRenders() {
         compose.setContent { MeTubeTheme { SettingsScreen {} } }
         compose.onNodeWithText("Server URL").assertIsDisplayed()
-        compose.onNodeWithText("Skip the share sheet").assertIsDisplayed()
+        compose.onNodeWithText("Skip the share sheet").assertExists()
+        compose.onNodeWithText("Music subfolder (blank = server root)").assertExists()
+        compose.onNodeWithText("Video subfolder (blank = server root)").assertExists()
+        compose.onNodeWithText("Delete from server after copying").assertExists()
+    }
+
+    @Test
+    fun setupScreenRenders() {
+        compose.setContent { MeTubeTheme { SetupScreen {} } }
+        compose.onNodeWithText("Connect to MeTube").assertIsDisplayed()
+        compose.onNodeWithText("Server address").assertExists()
+        compose.onNodeWithText("Connect").assertExists()
     }
 }

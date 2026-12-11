@@ -20,13 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +61,8 @@ fun DownloadsScreen(notify: (String) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var loadedOnce by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<DlItem?>(null) }
+    var pullItem by remember { mutableStateOf<DlItem?>(null) }
+    var pullDelete by remember { mutableStateOf(Store.settings.value.deleteAfterCopy) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -181,6 +183,7 @@ fun DownloadsScreen(notify: (String) -> Unit) {
                             .onFailure { notify("No app can open that link") }
                     },
                     onDelete = { confirmDelete = item },
+                    onPull = { pullItem = item },
                 )
             }
         }
@@ -209,6 +212,37 @@ fun DownloadsScreen(notify: (String) -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = null }) { Text("Keep") }
+            },
+        )
+    }
+
+    val pull = pullItem
+    if (pull != null) {
+        AlertDialog(
+            onDismissRequest = { pullItem = null },
+            title = { Text("Save to phone?") },
+            text = {
+                Column {
+                    Text("\"${pull.title}\" will be copied into this phone's media library.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = pullDelete, onCheckedChange = { pullDelete = it })
+                        Text(
+                            "Delete it from the server once the copy is verified",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pullItem = null
+                    (context as? android.app.Activity)?.let { requestNotificationPermission(it) }
+                    PhoneFetchService.startForItems(context, listOf(pull.id), pullDelete)
+                    notify("Copying to your phone…")
+                }) { Text("Copy") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pullItem = null }) { Text("Cancel") }
             },
         )
     }
@@ -247,7 +281,7 @@ private fun ActiveCard(item: DlItem, onCancel: () -> Unit) {
                     )
                 }
                 IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Cancel, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Clear, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
                 }
             }
             LinearProgressIndicator(
@@ -278,7 +312,13 @@ private fun ActiveCard(item: DlItem, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun DoneCard(item: DlItem, onCopy: () -> Unit, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun DoneCard(
+    item: DlItem,
+    onCopy: () -> Unit,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    onPull: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -316,14 +356,19 @@ private fun DoneCard(item: DlItem, onCopy: () -> Unit, onOpen: () -> Unit, onDel
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text("Copy source link") },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_content_copy), null) },
                         onClick = { menu = false; onCopy() },
                     )
                     if (item.filename != null) {
                         DropdownMenuItem(
                             text = { Text("Open / download file") },
-                            leadingIcon = { Icon(Icons.Rounded.OpenInNew, null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_open_in_new), null) },
                             onClick = { menu = false; onOpen() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Save to phone…") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_phone_android), null) },
+                            onClick = { menu = false; onPull() },
                         )
                     }
                     DropdownMenuItem(

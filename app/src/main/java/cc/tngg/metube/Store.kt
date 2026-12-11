@@ -5,23 +5,29 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Everything the user can configure. Defaults point at the homelab instance and
- * at the music-first preset Dylan actually uses (FLAC with cover art).
+ * Everything the user can configure. The server URL starts blank on purpose:
+ * a fresh install has to be pointed at its owner's MeTube before anything works,
+ * and nothing here may leak the maintainer's own instance.
  */
 data class Settings(
-    val baseUrl: String = "https://metube.tngg.cc",
+    val baseUrl: String = "",
     val username: String = "",
     val password: String = "",
     val defaultType: String = "audio",
-    val audioFormat: String = "flac",
+    val audioFormat: String = "mp3",
     val audioTags: String = "with_cover",
     val videoFormat: String = "mp4",
     val videoQuality: String = "best",
-    val folder: String = "",
+    val audioFolder: String = "",
+    val videoFolder: String = "",
     val namePrefix: String = "",
     val autoStart: Boolean = true,
     val quickShare: Boolean = false,
-)
+    val saveToPhone: Boolean = false,
+    val deleteAfterCopy: Boolean = true,
+) {
+    val configured: Boolean get() = baseUrl.isNotBlank()
+}
 
 object Store {
     private const val FILE = "metube"
@@ -35,6 +41,8 @@ object Store {
 
     private fun load(): Settings {
         val d = Settings()
+        // "folder" was one shared value before per-type folders existed.
+        val legacyFolder = prefs.getString("folder", null) ?: ""
         return Settings(
             baseUrl = prefs.getString("baseUrl", d.baseUrl) ?: d.baseUrl,
             username = prefs.getString("username", d.username) ?: d.username,
@@ -44,10 +52,13 @@ object Store {
             audioTags = prefs.getString("audioTags", d.audioTags) ?: d.audioTags,
             videoFormat = prefs.getString("videoFormat", d.videoFormat) ?: d.videoFormat,
             videoQuality = prefs.getString("videoQuality", d.videoQuality) ?: d.videoQuality,
-            folder = prefs.getString("folder", d.folder) ?: d.folder,
+            audioFolder = prefs.getString("audioFolder", legacyFolder) ?: legacyFolder,
+            videoFolder = prefs.getString("videoFolder", legacyFolder) ?: legacyFolder,
             namePrefix = prefs.getString("namePrefix", d.namePrefix) ?: d.namePrefix,
             autoStart = prefs.getBoolean("autoStart", d.autoStart),
             quickShare = prefs.getBoolean("quickShare", d.quickShare),
+            saveToPhone = prefs.getBoolean("saveToPhone", d.saveToPhone),
+            deleteAfterCopy = prefs.getBoolean("deleteAfterCopy", d.deleteAfterCopy),
         )
     }
 
@@ -61,10 +72,13 @@ object Store {
             .putString("audioTags", s.audioTags)
             .putString("videoFormat", s.videoFormat)
             .putString("videoQuality", s.videoQuality)
-            .putString("folder", s.folder)
+            .putString("audioFolder", s.audioFolder)
+            .putString("videoFolder", s.videoFolder)
             .putString("namePrefix", s.namePrefix)
             .putBoolean("autoStart", s.autoStart)
             .putBoolean("quickShare", s.quickShare)
+            .putBoolean("saveToPhone", s.saveToPhone)
+            .putBoolean("deleteAfterCopy", s.deleteAfterCopy)
             .apply()
         settings.value = s
     }

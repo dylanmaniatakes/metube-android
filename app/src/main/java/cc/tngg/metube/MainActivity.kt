@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -35,7 +35,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MeTubeTheme { AppRoot() }
+            MeTubeTheme {
+                val settings by Store.settings.collectAsState()
+                if (settings.configured) AppRoot() else SetupScreen()
+            }
         }
     }
 }
@@ -54,7 +57,7 @@ private fun AppRoot() {
                 NavigationBarItem(
                     selected = tab == 0,
                     onClick = { tab = 0 },
-                    icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                    icon = { Icon(painterResource(R.drawable.ic_download), contentDescription = null) },
                     label = { Text("Downloads") },
                 )
                 NavigationBarItem(
@@ -66,7 +69,7 @@ private fun AppRoot() {
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
-                    icon = { Icon(Icons.Rounded.Language, contentDescription = null) },
+                    icon = { Icon(painterResource(R.drawable.ic_language), contentDescription = null) },
                     label = { Text("Web UI") },
                 )
                 NavigationBarItem(

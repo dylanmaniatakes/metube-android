@@ -27,11 +27,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,10 +77,17 @@ class ShareActivity : ComponentActivity() {
         val url = ShareParser.firstUrl(text)
         setContent {
             MeTubeTheme {
-                if (url == null) {
-                    NoLinkSheet(onClose = { finish() })
-                } else {
-                    ShareSheet(url = url, onClose = { finish() })
+                val settings by Store.settings.collectAsState()
+                when {
+                    url == null -> NoLinkSheet(onClose = { finish() })
+                    !settings.configured -> NotConfiguredSheet(
+                        onOpenSetup = {
+                            startActivity(Intent(this@ShareActivity, MainActivity::class.java))
+                            finish()
+                        },
+                        onClose = { finish() },
+                    )
+                    else -> ShareSheet(url = url, onClose = { finish() })
                 }
             }
         }
@@ -112,10 +121,18 @@ private fun ShareSheet(url: String, onClose: () -> Unit) {
 
     fun submit() {
         if (busy) return
+        val body = st.body(url, settings.autoStart)
+        if (st.saveToPhone) {
+            (context as? android.app.Activity)?.let { requestNotificationPermission(it) }
+            PhoneFetchService.startForAdd(context, body, st.deleteAfterCopy)
+            Toast.makeText(context, "Sent — it will copy to your phone", Toast.LENGTH_SHORT).show()
+            onClose()
+            return
+        }
         busy = true
         error = null
         scope.launch {
-            Api.add(settings, st.body(url, settings.autoStart)).fold(
+            Api.add(settings, body).fold(
                 onSuccess = {
                     Toast.makeText(context, "Added to MeTube", Toast.LENGTH_SHORT).show()
                     onClose()
@@ -180,6 +197,27 @@ private fun ShareSheet(url: String, onClose: () -> Unit) {
 
                 OptionsForm(st, compact = true)
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Save to phone", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Copy it here when the server finishes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = st.saveToPhone, onCheckedChange = { st.saveToPhone = it })
+                }
+                if (st.saveToPhone) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = st.deleteAfterCopy,
+                            onCheckedChange = { st.deleteAfterCopy = it },
+                        )
+                        Text("Delete from the server after the copy", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
                 error?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -198,9 +236,48 @@ private fun ShareSheet(url: String, onClose: () -> Unit) {
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {
-                        Text("Download")
+                        Text(if (st.saveToPhone) "Download to phone" else "Download")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotConfiguredSheet(onOpenSetup: () -> Unit, onClose: () -> Unit) {
+    Scrim(onClose) {
+        Surface(
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "Set up MeTube first",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "This app needs the address of your MeTube server before it can take a link.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open setup")
+                }
+                TextButton(onClick = onClose) { Text("Cancel") }
             }
         }
     }
