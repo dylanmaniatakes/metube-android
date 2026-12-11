@@ -1,0 +1,69 @@
+package cc.tngg.metube
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ShareParserTest {
+
+    @Test
+    fun pullsUrlOutOfYouTubeMusicShareText() {
+        val shared = "Wrong Side of the Track https://music.youtube.com/watch?v=3MrdBvEBfE0&si=abc123"
+        assertEquals(
+            "https://music.youtube.com/watch?v=3MrdBvEBfE0&si=abc123",
+            ShareParser.firstUrl(shared),
+        )
+    }
+
+    @Test
+    fun handlesPlainUrlWithTrailingPunctuation() {
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", ShareParser.firstUrl("https://youtu.be/dQw4w9WgXcQ."))
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", ShareParser.firstUrl("(https://youtu.be/dQw4w9WgXcQ)"))
+    }
+
+    @Test
+    fun keepsQueryStringsIntact() {
+        val url = "https://www.youtube.com/playlist?list=PL123&si=x"
+        assertEquals(url, ShareParser.firstUrl("listen: $url"))
+    }
+
+    @Test
+    fun returnsNullWhenThereIsNoLink() {
+        assertNull(ShareParser.firstUrl("no link here"))
+        assertNull(ShareParser.firstUrl(""))
+        assertNull(ShareParser.firstUrl(null))
+        assertNull(ShareParser.firstUrl("ftp://example.com/file"))
+    }
+
+    @Test
+    fun bodyCarriesRequiredMeTubeFields() {
+        val st = OptionsState(Settings())
+        val audio = st.body("https://youtu.be/x", autoStart = true)
+        assertEquals(true, audio.contains("\"download_type\":\"audio\""))
+        assertEquals(true, audio.contains("\"quality\":\"best\""))
+        assertEquals(true, audio.contains("\"format\":\"flac\""))
+
+        st.type = "video"
+        st.videoQuality = "1080"
+        val video = st.body("https://youtu.be/x", autoStart = false)
+        assertEquals(true, video.contains("\"quality\":\"1080\""))
+        assertEquals(true, video.contains("\"auto_start\":false"))
+    }
+
+    @Test
+    fun parsesHistoryPayload() {
+        val json = """
+            {"done":[{"id":"a","title":"Track","url":"u","download_type":"audio",
+            "format":"flac","quality":"best","status":"finished","timestamp":10,
+            "filename":"Music/a.flac","size":1234567}],
+            "queue":[{"id":"b","title":"Running","url":"u2","status":"downloading",
+            "percent":42.5,"speed":1048576,"eta":"00:12"}],"pending":[]}
+        """.trimIndent()
+        val h = Json.parseHistory(json)
+        assertEquals(1, h.done.size)
+        assertEquals("Music/a.flac", h.done[0].filename)
+        assertEquals(1, h.active.size)
+        assertEquals(42.5, h.active[0].percent, 0.01)
+        assertEquals("00:12", h.active[0].eta)
+    }
+}
