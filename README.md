@@ -14,8 +14,10 @@ list one tap away. This does.
   that shares `text/plain`. The link is pulled out of the share text, options are shown,
   one tap sends it.
 - **Music first** — defaults to audio with cover art. Video is one chip away.
-- **Separate folders** — music and video each have their own default subfolder on the server,
-  so tracks can land in `/Music` while video stays at the root (or in `/Videos`).
+- **Separate folders** — music and video each have their own default subfolder. **Caveat:** as of
+  MeTube 2026.11.14 a `folder` can only be a subfolder *inside* the server's `DOWNLOAD_DIR` — MeTube
+  joins it under the download root and ignores absolute paths, so the app cannot send audio to, say,
+  your real music library. The two fields pick subfolders of `DOWNLOAD_DIR`, nothing more.
 - **Save to phone** — optionally copy the finished file onto the device: the app adds the job,
   waits for the server to finish, streams the file into the phone's media library (Music/ or
   Movies/ under `MeTube/`), verifies the byte count against what the server sent, and only then
@@ -48,6 +50,12 @@ queued item is `/delete` with `where:"queue"`.
 
 Files are served at `/download/<path>` (or `/audio_download/` if that directory is
 configured separately).
+
+**Folders.** `folder` in the `/add` body is resolved *relative to `DOWNLOAD_DIR`*
+(`__calc_download_path` joins it under the download root); absolute paths are not honoured. As of
+MeTube 2026.11.14 there is no way to write outside `DOWNLOAD_DIR`, so the app's per-type folder
+settings only select subfolders within it. Getting files into a real media library needs something
+on the server side that moves them after the fact.
 
 **Deleting server files:** MeTube keys its queue/pending/completed collections by the item
 *url*, so the id sent to `/delete` must be the item's `url` (the video id comes back
