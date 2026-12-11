@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.IBinder
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,9 @@ import java.util.Locale
  * finished file into the phone's media library, verifies the byte count matches what
  * the server said it was sending, and only then — if asked — removes the copy from the
  * server. The server file is never deleted on an unverified transfer.
+ *
+ * MeTube keys its queue, pending and completed collections by the item's *url*, not by
+ * the `id` in the info payload, so every queue/delete call sends [DlItem.key].
  */
 class PhoneFetchService : Service() {
 
@@ -40,6 +44,7 @@ class PhoneFetchService : Service() {
         const val EXTRA_IDS = "ids"
         const val EXTRA_DELETE = "delete"
 
+        private const val TAG = "MeTubeFetch"
         private const val MODE_ADD = "add"
         private const val MODE_FETCH = "fetch"
         private const val CHANNEL = "phone_fetch"
@@ -98,13 +103,20 @@ class PhoneFetchService : Service() {
             runCatching {
                 val settings = Store.settings.value
                 if (!settings.configured) throw IOException("No MeTube server configured")
+                Log.w(TAG, "start mode=$mode server=${Api.baseUrl(settings)} deleteAfter=$deleteAfter")
                 when (mode) {
                     MODE_FETCH -> copyExisting(settings, ids, deleteAfter)
                     else -> copyNew(settings, body ?: throw IOException("Nothing to send"), deleteAfter)
                 }
             }.fold(
-                onSuccess = { postResult("Saved to phone", it) },
-                onFailure = { postResult("Transfer failed", it.message ?: "Unknown error") },
+                onSuccess = {
+                    Log.w(TAG, "done: $it")
+                    postResult("Saved to phone", it)
+                },
+                onFailure = {
+                    Log.w(TAG, "failed: ${it::class.simpleName} ${it.message}")
+                    postResult("Transfer failed", it.message ?: "Unknown error")
+                },
             )
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -115,21 +127,33 @@ class PhoneFetchService : Service() {
     // ------------------------------------------------------------------ flows
 
     private suspend fun copyNew(settings: Settings, body: String, deleteAfter: Boolean): String {
-        val before = history(settings)
-        val known = (before.done + before.active).map { it.id }.toSet()
+        val startedAt = System.currentTimeMillis()
+        // A pre-add snapshot lets us spot the new rows. If history cannot be read we
+        // still go ahead and match on timestamp instead of failing before the add:
+        // a cold VPN would otherwise kill the whole request for nothing.
+        val known = knownKeys(settings)
+        Log.w(TAG, "known rows=${known?.size ?: -1}")
 
         val response = Api.add(settings, body)
             .getOrElse { throw IOException("MeTube refused the link: ${it.message}") }
+        Log.w(TAG, "add response=${response.take(200)}")
         val addError = runCatching { JSONObject(response) }.getOrNull()
             ?.takeIf { it.optString("status") == "error" }
             ?.optString("msg")
         if (!addError.isNullOrBlank()) throw IOException(addError)
 
         val deadline = System.currentTimeMillis() + MAX_WAIT_MS
+        var lastSeen = -1
         while (System.currentTimeMillis() < deadline) {
             val hist = runCatching { history(settings) }.getOrNull()
             if (hist != null) {
-                val fresh = (hist.done + hist.active).filter { it.id !in known }
+                val fresh = (hist.done + hist.active).filter { item ->
+                    if (known != null) item.key !in known else item.timestamp >= startedAt - 5_000
+                }
+                if (fresh.size != lastSeen) {
+                    lastSeen = fresh.size
+                    Log.w(TAG, "watching ${fresh.map { "${it.status}:${it.title}" }}")
+                }
                 fresh.firstOrNull { it.status == "error" }?.let {
                     throw IOException(it.error ?: "MeTube reported an error")
                 }
@@ -149,10 +173,11 @@ class PhoneFetchService : Service() {
 
     private suspend fun copyExisting(settings: Settings, ids: List<String>, deleteAfter: Boolean): String {
         if (ids.isEmpty()) throw IOException("Nothing selected")
+        val wanted = ids.toSet()
         val deadline = System.currentTimeMillis() + MAX_WAIT_MS
         while (System.currentTimeMillis() < deadline) {
             val hist = history(settings)
-            val items = (hist.done + hist.active).filter { it.id in ids }
+            val items = (hist.done + hist.active).filter { it.key in wanted || it.id in wanted }
             if (items.isEmpty()) throw IOException("That download is no longer on the server")
             items.firstOrNull { it.status == "error" }?.let {
                 throw IOException(it.error ?: "MeTube reported an error")
@@ -170,41 +195,67 @@ class PhoneFetchService : Service() {
         if (files.isEmpty()) throw IOException("Nothing finished on the server to copy")
 
         var saved = 0
-        val failed = mutableListOf<String>()
+        var deleted = 0
+        val problems = mutableListOf<String>()
+
         files.forEachIndexed { index, item ->
             updateProgress("Copying ${index + 1} of ${files.size}", item.title)
-            val ok = runCatching {
+            val error = runCatching {
                 copyOne(settings, item) { written ->
                     updateProgress(
                         "Copying ${index + 1} of ${files.size}",
                         "${bytes(written)} · ${item.title}",
                     )
                 }
-            }.getOrDefault(false)
+            }.getOrElse { it.message ?: "copy failed" }
 
-            if (ok) {
-                saved++
-                if (deleteAfter) Api.deleteDone(settings, listOf(item.id), deleteFiles = true)
-            } else {
-                failed += item.title
+            if (error != null) {
+                Log.w(TAG, "copy failed for ${item.key}: $error")
+                problems += "${item.title}: $error"
+                return@forEachIndexed
+            }
+            saved++
+
+            if (deleteAfter) {
+                val deleteError = removeOnServer(settings, item)
+                if (deleteError == null) deleted++ else problems += "${item.title}: $deleteError"
             }
         }
 
         return when {
-            saved == 0 -> throw IOException("Copy failed: ${failed.firstOrNull() ?: "unknown reason"}")
-            failed.isEmpty() && deleteAfter -> "Saved $saved file(s), removed from the server"
-            failed.isEmpty() -> "Saved $saved file(s) to your phone"
-            else -> "Saved $saved, failed ${failed.size} (kept on server)"
+            saved == 0 -> throw IOException(problems.firstOrNull() ?: "Copy failed")
+            problems.isEmpty() && deleteAfter && deleted == saved ->
+                "Saved $saved file(s); removed from the server"
+            problems.isEmpty() && deleteAfter ->
+                "Saved $saved file(s); the server did not confirm removal"
+            problems.isEmpty() -> "Saved $saved file(s) to your phone"
+            else -> "Saved $saved, ${problems.size} problem(s): ${problems.first()}"
         }
+    }
+
+    /**
+     * MeTube's /delete is keyed by the item *url* (its queues are keyed by
+     * `value.info.url`), and it only unlinks files when DELETE_FILE_ON_TRASHCAN is
+     * `true` or `ask` on the server. We send delete_files=true and report whatever
+     * comes back instead of assuming success.
+     */
+    private suspend fun removeOnServer(settings: Settings, item: DlItem): String? {
+        val failure = Api.deleteDone(settings, listOf(item.key), deleteFiles = true).exceptionOrNull()
+        if (failure != null) {
+            Log.w(TAG, "delete rejected for ${item.key}: ${failure.message}")
+            return "server refused the delete (${failure.message})"
+        }
+        return null
     }
 
     // --------------------------------------------------------------- transfer
 
-    private suspend fun copyOne(settings: Settings, item: DlItem, onBytes: (Long) -> Unit): Boolean {
-        val filename = item.filename ?: return false
+    /** Returns null on success, or a human-readable reason. */
+    private suspend fun copyOne(settings: Settings, item: DlItem, onBytes: (Long) -> Unit): String? {
+        val filename = item.filename ?: return "no filename on the server"
         Api.openDownload(settings, filename).use { response ->
-            if (!response.isSuccessful) return false
-            val body = response.body ?: return false
+            if (!response.isSuccessful) return "download HTTP ${response.code}"
+            val body = response.body ?: return "empty response"
 
             val displayName = filename.substringAfterLast('/')
             val (collection, relativePath) = destination(item.type)
@@ -214,12 +265,13 @@ class PhoneFetchService : Service() {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = contentResolver.insert(collection, values) ?: return false
+            val uri = contentResolver.insert(collection, values)
+                ?: return "could not create $displayName in the media library"
 
             var written = 0L
             try {
                 val stream = contentResolver.openOutputStream(uri)
-                    ?: throw IOException("Cannot open a destination file")
+                    ?: throw IOException("cannot open a destination file")
                 stream.use { out ->
                     val input = body.byteStream()
                     val buffer = ByteArray(64 * 1024)
@@ -235,18 +287,18 @@ class PhoneFetchService : Service() {
             } catch (e: Exception) {
                 // Roll back our own partial copy; the server file is untouched.
                 contentResolver.delete(uri, null, null)
-                return false
+                return "write failed: ${e.message}"
             }
 
             val expected = body.contentLength().takeIf { it > 0 } ?: item.size ?: -1L
             if (written <= 0 || (expected > 0 && written != expected)) {
                 contentResolver.delete(uri, null, null)
-                return false
+                return "size mismatch (got $written of $expected bytes)"
             }
 
             val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             contentResolver.update(uri, publish, null, null)
-            return true
+            return null
         }
     }
 
@@ -276,8 +328,24 @@ class PhoneFetchService : Service() {
         }
 
     private suspend fun history(settings: Settings): History {
-        val raw = Api.get(settings, "/history").getOrElse { throw IOException(it.message ?: "Cannot reach MeTube") }
+        val raw = Api.get(settings, "/history").getOrElse {
+            throw IOException("Cannot reach ${Api.baseUrl(settings)} — ${it.message}")
+        }
         return Json.parseHistory(raw)
+    }
+
+    /** Null when the server could not be read at all, so the caller can fall back. */
+    private suspend fun knownKeys(settings: Settings): Set<String>? {
+        repeat(3) { attempt ->
+            Api.get(settings, "/history").getOrNull()?.let { raw ->
+                runCatching { Json.parseHistory(raw) }.getOrNull()?.let { hist ->
+                    return (hist.done + hist.active).map { it.key }.toSet()
+                }
+            }
+            if (attempt < 2) delay(1200L * (attempt + 1))
+        }
+        Log.w(TAG, "could not snapshot history before the add")
+        return null
     }
 
     // ------------------------------------------------------------ notification

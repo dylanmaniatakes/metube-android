@@ -49,6 +49,17 @@ queued item is `/delete` with `where:"queue"`.
 Files are served at `/download/<path>` (or `/audio_download/` if that directory is
 configured separately).
 
+**Deleting server files:** MeTube keys its queue/pending/completed collections by the item
+*url*, so the id sent to `/delete` must be the item's `url` (the video id comes back
+`requested delete for non-existent download`). It also only unlinks the file from disk when
+`DELETE_FILE_ON_TRASHCAN` is `true` or `ask` on the server — the default is `false`, which
+removes the history row and leaves the file. Add to the container environment:
+
+```yaml
+environment:
+  - DELETE_FILE_ON_TRASHCAN=ask   # 'ask' honours the app's delete_files=true
+```
+
 ## Build
 
 ```bash
@@ -73,12 +84,13 @@ Settings, so a composition crash fails the build instead of the phone).
 Fork releases are published on GitHub, and the app looks there for updates:
 
 ```
-applicationId = "io.github.dylanmaniatakes.metubeandroid"
+applicationId = "com.dylanmaniatakes.metube"
 Updates.REPO  = "dylanmaniatakes/metube-android"
 ```
 
-`applicationId` cannot contain a hyphen, hence `metubeandroid`; the launcher label is still
-just "MeTube". Publishing under a different repo means changing `Updates.REPO` and cutting a
+An application id cannot contain a hyphen, so the package is `com.dylanmaniatakes.metube`
+while the repo and release artefacts say "metube-android"; the launcher label is just
+"MeTube". Publishing under a different repo means changing `Updates.REPO` and cutting a
 release whose `tag_name` is higher than the installed `versionName`.
 
 ## Notes

@@ -31,6 +31,22 @@ data class DlItem(
             "thumbnail" -> "Thumbnail"
             else -> type.replaceFirstChar { it.uppercase() }
         }
+
+    /**
+     * MeTube keys its queue/pending/completed collections by `info.url`
+     * (`PersistentQueue.put`: `key = value.info.url`), so delete and cancel must
+     * send this, not [id]. Sending the video id comes back "non-existent download".
+     */
+    val key: String
+        get() = url.takeIf { it.isNotBlank() } ?: id
+}
+
+/** MeTube reports timestamps in nanoseconds; older builds used milliseconds. */
+fun normalizeTimestamp(raw: Long): Long = when {
+    raw <= 0L -> 0L
+    raw > 100_000_000_000_000_000L -> raw / 1_000_000L   // ns  (~1.8e18 today)
+    raw > 100_000_000_000_000L -> raw / 1_000L           // µs
+    else -> raw                                          // ms
 }
 
 data class History(
@@ -80,7 +96,7 @@ object Json {
             format = str("format") ?: "",
             quality = str("quality") ?: "",
             status = str("status") ?: "pending",
-            timestamp = o.optLong("timestamp"),
+            timestamp = normalizeTimestamp(o.optLong("timestamp")),
             filename = str("filename"),
             folder = o.optString("folder"),
             size = if (o.has("size") && !o.isNull("size")) o.optLong("size") else null,

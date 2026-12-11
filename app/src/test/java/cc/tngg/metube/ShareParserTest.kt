@@ -2,6 +2,7 @@ package cc.tngg.metube
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShareParserTest {
@@ -83,5 +84,32 @@ class ShareParserTest {
         assertEquals(1, h.active.size)
         assertEquals(42.5, h.active[0].percent, 0.01)
         assertEquals("00:12", h.active[0].eta)
+    }
+
+    /** MeTube keys its queues by url; deleting by the video id fails on the server. */
+    @Test
+    fun queueKeyIsTheUrlNotTheVideoId() {
+        val json = """
+            {"done":[{"id":"JWxoRY7AFSw","url":"https://www.youtube.com/watch?v=JWxoRY7AFSw",
+            "title":"t","status":"finished","timestamp":1797025280589870163,"filename":"a.mp3"}],
+            "queue":[],"pending":[]}
+        """.trimIndent()
+        val item = Json.parseHistory(json).done.single()
+        assertEquals("https://www.youtube.com/watch?v=JWxoRY7AFSw", item.key)
+        assertEquals("JWxoRY7AFSw", item.id)
+    }
+
+    @Test
+    fun nanosecondTimestampsBecomeMilliseconds() {
+        assertEquals(1797025280589L, normalizeTimestamp(1797025280589870163L))
+        assertEquals(1797025280589L, normalizeTimestamp(1797025280589000L))
+        assertEquals(1797025280589L, normalizeTimestamp(1797025280589L))
+
+        val json = """
+            {"done":[{"id":"x","url":"u","title":"t","status":"finished",
+            "timestamp":1797025280589870163,"filename":"a.mp3"}],"queue":[],"pending":[]}
+        """.trimIndent()
+        // Under a year's worth of drift, and age formatting stays sane.
+        assertTrue(Json.parseHistory(json).done.single().timestamp in 1_600_000_000_000L..2_000_000_000_000L)
     }
 }

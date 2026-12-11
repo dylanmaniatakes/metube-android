@@ -185,7 +185,7 @@ fun DownloadsScreen(notify: (String) -> Unit) {
                 items(active, key = { "a" + it.id }) { item ->
                     ActiveCard(item) {
                         scope.launch {
-                            Api.removeQueued(settings, listOf(item.id))
+                            Api.removeQueued(settings, listOf(item.key))
                                 .onFailure { notify("Cancel failed: ${it.message}") }
                             refresh()
                         }
@@ -240,7 +240,7 @@ fun DownloadsScreen(notify: (String) -> Unit) {
                 TextButton(onClick = {
                     confirmDelete = null
                     scope.launch {
-                        Api.deleteDone(settings, listOf(victim.id))
+                        Api.deleteDone(settings, listOf(victim.key))
                             .onSuccess { notify("Deleted") }
                             .onFailure { notify("Delete failed: ${it.message}") }
                         refresh()
@@ -274,7 +274,7 @@ fun DownloadsScreen(notify: (String) -> Unit) {
                 TextButton(onClick = {
                     pullItem = null
                     (context as? android.app.Activity)?.let { requestNotificationPermission(it) }
-                    PhoneFetchService.startForItems(context, listOf(pull.id), pullDelete)
+                    PhoneFetchService.startForItems(context, listOf(pull.key), pullDelete)
                     notify("Copying to your phone…")
                 }) { Text("Copy") }
             },
