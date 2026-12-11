@@ -59,4 +59,20 @@ class UpdatesTest {
         assertFalse(Updates.isNewer("1.1.9", "1.2.0"))
         assertFalse(Updates.isNewer("v1.2.0-beta", "1.2.0"))
     }
+
+    /** Verbatim response captured from api.github.com for this repo's v1.2.0 release. */
+    @Test
+    fun parsesTheRealGitHubPayload() {
+        val json = javaClass.classLoader!!.getResourceAsStream("github_latest.json")!!
+            .bufferedReader().readText()
+        val release = Updates.parse(json)!!
+        assertEquals("v1.2.0", release.tag)
+        assertEquals("https://github.com/dylanmaniatakes/metube-android/releases/tag/v1.2.0", release.pageUrl)
+        assertTrue(release.apkUrl!!.endsWith("MeTube-Android-1.2.0.apk"))
+        assertTrue(release.notes.isNotBlank())
+
+        // Installed 1.2.0 is current; an older install would be offered the update.
+        assertFalse(Updates.isNewer(release.tag, "1.2.0"))
+        assertTrue(Updates.isNewer(release.tag, "1.1.0"))
+    }
 }
