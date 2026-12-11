@@ -21,7 +21,27 @@ data class DlItem(
     val error: String?,
 ) {
     val isActive: Boolean
-        get() = status == "downloading" || status == "pending" || status == "queued" || status == "paused"
+        get() = status != "finished" && status != "error" && status != "canceled" && status != "cancelled"
+
+    /**
+     * MeTube's own vocabulary: preparing, scheduled, queued, downloading,
+     * postprocessing, finished, error. Only 'finished' with a filename can be copied —
+     * audio spends seconds in postprocessing with no file yet.
+     */
+    val isFinished: Boolean
+        get() = status == "finished" && !filename.isNullOrBlank()
+
+    val statusLabel: String
+        get() = when (status) {
+            "preparing" -> "Preparing"
+            "queued", "pending", "scheduled" -> "Queued"
+            "downloading" -> "Downloading"
+            "postprocessing" -> "Converting"
+            "paused" -> "Paused"
+            "finished" -> "Finished"
+            "error" -> "Failed"
+            else -> status.replaceFirstChar { it.uppercase() }
+        }
 
     val typeLabel: String
         get() = when (type) {

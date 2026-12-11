@@ -1,6 +1,7 @@
 package cc.tngg.metube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,6 +98,28 @@ class ShareParserTest {
         val item = Json.parseHistory(json).done.single()
         assertEquals("https://www.youtube.com/watch?v=JWxoRY7AFSw", item.key)
         assertEquals("JWxoRY7AFSw", item.id)
+    }
+
+    @Test
+    fun intermediateStatusesAreNotFinished() {
+        fun item(status: String, filename: String?) = DlItem(
+            id = "x", title = "t", url = "u", type = "audio", format = "mp3", quality = "best",
+            status = status, timestamp = 0, filename = filename, folder = "", size = null,
+            percent = 0.0, speed = null, eta = null, error = null,
+        )
+
+        // Copy may only start on a finished row that actually has a file.
+        assertFalse(item("postprocessing", null).isFinished)
+        assertFalse(item("preparing", null).isFinished)
+        assertFalse(item("scheduled", null).isFinished)
+        assertFalse(item("finished", null).isFinished)
+        assertTrue(item("finished", "a.mp3").isFinished)
+
+        // …and every non-terminal state has to keep the poller waiting.
+        assertTrue(item("postprocessing", null).isActive)
+        assertTrue(item("preparing", null).isActive)
+        assertFalse(item("finished", "a.mp3").isActive)
+        assertFalse(item("error", null).isActive)
     }
 
     @Test

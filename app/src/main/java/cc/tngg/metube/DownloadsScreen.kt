@@ -312,7 +312,7 @@ private fun ActiveCard(item: DlItem, onCancel: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "${item.typeLabel} · ${item.status.replaceFirstChar { it.uppercase() }}",
+                        "${item.typeLabel} · ${item.statusLabel}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

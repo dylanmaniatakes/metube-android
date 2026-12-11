@@ -157,11 +157,14 @@ class PhoneFetchService : Service() {
                 fresh.firstOrNull { it.status == "error" }?.let {
                     throw IOException(it.error ?: "MeTube reported an error")
                 }
-                val running = fresh.firstOrNull { it.isActive }
-                if (running != null) {
-                    updateProgress(running.title, "${running.percent.toInt()}% on the server")
-                } else if (fresh.isNotEmpty()) {
+                val working = fresh.filter { !it.isFinished }
+                if (fresh.isNotEmpty() && working.isEmpty()) {
                     return copyAll(settings, fresh, deleteAfter)
+                }
+                val current = working.firstOrNull()
+                if (current != null) {
+                    val pct = if (current.percent > 0) " · ${current.percent.toInt()}%" else ""
+                    updateProgress(current.title, "${current.statusLabel}$pct on the server")
                 } else {
                     updateProgress("Waiting for MeTube…", "Resolving the link")
                 }
@@ -182,17 +185,22 @@ class PhoneFetchService : Service() {
             items.firstOrNull { it.status == "error" }?.let {
                 throw IOException(it.error ?: "MeTube reported an error")
             }
-            val running = items.firstOrNull { it.isActive }
-            if (running == null) return copyAll(settings, items, deleteAfter)
-            updateProgress(running.title, "${running.percent.toInt()}% on the server")
+            val working = items.filter { !it.isFinished }
+            if (working.isEmpty()) return copyAll(settings, items, deleteAfter)
+            val current = working.first()
+            val pct = if (current.percent > 0) " · ${current.percent.toInt()}%" else ""
+            updateProgress(current.title, "${current.statusLabel}$pct on the server")
             delay(1500)
         }
         throw IOException("Timed out waiting for the server")
     }
 
     private suspend fun copyAll(settings: Settings, items: List<DlItem>, deleteAfter: Boolean): String {
-        val files = items.filter { !it.filename.isNullOrBlank() }
-        if (files.isEmpty()) throw IOException("Nothing finished on the server to copy")
+        val files = items.filter { it.isFinished }
+        if (files.isEmpty()) {
+            val states = items.joinToString { "${it.title.take(24)}=${it.status}/${it.filename ?: "no file"}" }
+            throw IOException("Nothing finished to copy yet ($states)")
+        }
 
         var saved = 0
         var deleted = 0
